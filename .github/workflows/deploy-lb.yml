@@ -1,4 +1,4 @@
-name: Deploy Load Balancer & WAF Rules
+name: Deploy Load Balancer Scenario
 
 on:
   push:
@@ -13,13 +13,23 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Validate Playbook Syntax (PR Check)
-        run: ansible-playbook manage-lb.yml --syntax-check
+      - name: Validate All Scenario Playbooks (PR Gate)
+        run: |
+          for file in scenarios/*.yml; do
+            echo "Checking $file..."
+            sudo ansible-playbook "$file" --syntax-check
+          done
 
-      - name: Apply Load Balancer Config (Main Branch Only)
+      - name: Deploy Modified Scenario Playbook (Main Branch Only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: ansible-playbook manage-lb.yml
+        run: |
+          CHANGED_SCENARIO=$(git diff --name-only HEAD~1 HEAD | grep '^scenarios/.*\.yml$' | head -n 1 || true)
+          TARGET_PLAYBOOK="${CHANGED_SCENARIO:-scenarios/01_baseline_round_robin.yml}"
+          echo "Deploying target scenario: $TARGET_PLAYBOOK"
+          sudo ansible-playbook "$TARGET_PLAYBOOK"
 
       - name: Verify Live HTTPS VIP Health
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

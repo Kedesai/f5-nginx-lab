@@ -1,0 +1,17 @@
+---
+- name: "Scenario 01: Baseline 2-Node Round-Robin Load Balancing"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    rate_limit_rps: 5
+    pool_members:
+      - { host: "web1", port: 5678, weight: 1, state: "enabled" }
+      - { host: "web2", port: 5678, weight: 1, state: "enabled" }
+  tasks:
+    - ansible.builtin.template:
+        src: ../lb.conf.j2
+        dest: /home/ketandesai/f5-nginx-lab/conf.d/default.conf
+    - ansible.builtin.command: docker exec f5-nginx-lb nginx -t
+      changed_when: false
+    - ansible.builtin.command: docker exec f5-nginx-lb nginx -s reload
