@@ -1,0 +1,26 @@
+name: Deploy Load Balancer & WAF Rules
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Validate Playbook Syntax (PR Check)
+        run: ansible-playbook manage-lb.yml --syntax-check
+
+      - name: Apply Load Balancer Config (Main Branch Only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: ansible-playbook manage-lb.yml
+
+      - name: Verify Live HTTPS VIP Health
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: curl -skf https://localhost:8443/health
