@@ -1,0 +1,25 @@
+---
+- name: Manage Weighted Canary Pool, SSL & WAF Security Rules
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    rate_limit_rps: 5
+    pool_members:
+      - { host: "web1", port: 5678, weight: 4, state: "enabled" }
+      - { host: "web2", port: 5678, weight: 4, state: "enabled" }
+      - { host: "web3", port: 5678, weight: 2, state: "enabled" }
+
+  tasks:
+    - name: 1. Render Weighted Pool, SSL & WAF Policy Config
+      ansible.builtin.template:
+        src: ./lb.conf.j2
+        dest: ./conf.d/default.conf
+
+    - name: 2. Pre-Flight Configuration Validation
+      ansible.builtin.command: sudo docker exec f5-nginx-lb nginx -t
+      changed_when: false
+
+    - name: 3. Zero-Downtime Reload
+      ansible.builtin.command: sudo docker exec f5-nginx-lb nginx -s reload

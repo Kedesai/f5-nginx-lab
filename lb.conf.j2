@@ -1,0 +1,51 @@
+# Rate Limiting Zone (Simulates F5 DoS / Rate-Limit Profile: 5 requests/sec per IP)
+limit_req_zone $binary_remote_addr zone=api_limit:10m rate={{ rate_limit_rps | default(5) }}r/s;
+
+upstream backend_pool {
+{% for server in pool_members %}
+    server {{ server.host }}:{{ server.port }}{% if server.state != "disabled" and (server.weight | default(1) | int) > 0 %} weight={{ server.weight | default(1) }}{% endif %}{{ " down" if server.state == "disabled" or (server.weight | default(1) | int) == 0 else "" }};
+{% endfor %}
+}
+
+server {
+    listen 443 ssl;
+    server_name app.lab.local;
+
+    # SSL Termination & Security Headers
+    ssl_certificate     /etc/nginx/certs/lb.crt;
+    ssl_certificate_key /etc/nginx/certs/lb.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Frame-Options "DENY" always;
+
+    # WAF Rule 1: Block Malicious Scanners / Bad User-Agents
+    if ($http_user_agent ~* (sqlmap|nikto|nmap|curl-evil)) {
+        return 403 "WAF Policy Violation: Blocked Malicious User-Agent\n";
+    }
+
+    # WAF Rule 2: Block Basic SQL Injection Patterns in Query String
+    if ($args ~* "(union.*select|drop\s+table|<script>)") {
+        return 403 "WAF Policy Violation: Attack Signature Detected\n";
+    }
+
+    # Routing Rule 1: Restricted Admin Endpoint
+    location /admin {
+        return 403 "Blocked by Load Balancer Access Policy\n";
+    }
+
+    # Routing Rule 2: VIP Health Status
+    location /health {
+        return 200 "VIP Healthy - Active Pool Members: {{ pool_members | selectattr('state', 'equalto', 'enabled') | list | length }}\n";
+    }
+
+    # Default Reverse Proxy with Rate Limiting & Weighted Canary Routing
+    location / {
+        limit_req zone=api_limit burst=10 nodelay;
+        limit_req_status 429;
+
+        proxy_pass http://backend_pool;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
