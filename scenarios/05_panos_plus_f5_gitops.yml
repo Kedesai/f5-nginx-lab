@@ -1,5 +1,3 @@
-cd ~/f5-nginx-lab
-cat << 'EOF' > scenarios/05_panos_plus_f5_gitops.yml
 ---
 - name: "Scenario 05: Unified GitOps Application Onboarding (Palo Alto + F5)"
   hosts: localhost
@@ -74,4 +72,3 @@ cat << 'EOF' > scenarios/05_panos_plus_f5_gitops.yml
       loop:
         - docker exec f5-nginx-lb nginx -t
         - docker exec f5-nginx-lb nginx -s reload
-EOF
