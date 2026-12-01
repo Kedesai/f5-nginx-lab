@@ -1,0 +1,77 @@
+cd ~/f5-nginx-lab
+cat << 'EOF' > scenarios/05_panos_plus_f5_gitops.yml
+---
+- name: "Scenario 05: Unified GitOps Application Onboarding (Palo Alto + F5)"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    app_name: "customer-portal-v2"
+    vip_ip: "10.10.20.100"
+    panos_provider:
+      ip_address: "{{ lookup('env', 'PANOS_HOST') | default('10.10.1.10', true) }}"
+      api_key: "{{ lookup('env', 'PANOS_API_KEY') | default('MOCK_API_KEY', true) }}"
+    f5_provider:
+      server: "{{ lookup('env', 'F5_HOST') | default('10.10.1.20', true) }}"
+      user: "{{ lookup('env', 'F5_USER') | default('admin', true) }}"
+      password: "{{ lookup('env', 'F5_PASSWORD') | default('MOCK_PASS', true) }}"
+      validate_certs: false
+
+  tasks:
+    # ------------------------------------------------------------------
+    # STAGE 1: Palo Alto NGFW Perimeter Policy (L3/L4 + App-ID)
+    # ------------------------------------------------------------------
+    - name: "1A. Create Palo Alto Address Object for F5 VIP"
+      paloaltonetworks.panos.panos_address_object:
+        provider: "{{ panos_provider }}"
+        name: "vip-{{ app_name }}"
+        value: "{{ vip_ip }}/32"
+        description: "Managed by GitOps - F5 VIP for {{ app_name }}"
+        commit: false
+      when: lookup('env', 'PANOS_HOST') != ""
+
+    - name: "1B. Allow Inbound HTTPS & IPS Inspection to F5 VIP"
+      paloaltonetworks.panos.panos_security_rule:
+        provider: "{{ panos_provider }}"
+        rule_name: "allow-{{ app_name }}-https"
+        source_zone: ["untrust"]
+        source_ip: ["any"]
+        destination_zone: ["dmz-f5"]
+        destination_ip: ["vip-{{ app_name }}"]
+        application: ["ssl", "web-browsing"]
+        service: ["application-default"]
+        action: "allow"
+        log_end: true
+        commit: true
+      when: lookup('env', 'PANOS_HOST') != ""
+
+    # ------------------------------------------------------------------
+    # STAGE 2: F5 BIG-IP LTM + WAF + XFF Handoff (L7 Delivery)
+    # ------------------------------------------------------------------
+    - name: "2A. Deploy F5 Application Stack via Declarative AS3"
+      f5networks.f5_modules.bigip_appsvcs_extension:
+        provider: "{{ f5_provider }}"
+        content: "{{ lookup('file', '../sample-as3.json') }}"
+        state: present
+      when: lookup('env', 'F5_HOST') != ""
+
+    # ------------------------------------------------------------------
+    # STAGE 3: Local Lab Simulation Execution (Always Runs on Proxmox)
+    # ------------------------------------------------------------------
+    - name: "3. Apply Local NGINX VIP Simulation (XFF + TLS + WAF)"
+      ansible.builtin.template:
+        src: ../lb.conf.j2
+        dest: /home/ketandesai/f5-nginx-lab/conf.d/default.conf
+      vars:
+        rate_limit_rps: 10
+        pool_members:
+          - { host: "web1", port: 5678, weight: 5, state: "enabled" }
+          - { host: "web2", port: 5678, weight: 5, state: "enabled" }
+
+    - name: "4. Pre-Flight Syntax Validation & Zero-Downtime Reload"
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - docker exec f5-nginx-lb nginx -t
+        - docker exec f5-nginx-lb nginx -s reload
+EOF
