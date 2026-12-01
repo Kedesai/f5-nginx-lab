@@ -9,7 +9,7 @@
     pool_members:
       - { host: "web1", port: 5678, weight: 4, state: "enabled" }
       - { host: "web2", port: 5678, weight: 4, state: "enabled" }
-      - { host: "web3", port: 5678, weight: 6, state: "enabled" }
+      - { host: "web3", port: 5678, weight: 4, state: "enabled" }
 
   tasks:
     - name: 1. Render Weighted Pool, SSL & WAF Policy Config
