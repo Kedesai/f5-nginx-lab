@@ -1,0 +1,80 @@
+{
+  "class": "AS3",
+  "action": "deploy",
+  "persist": true,
+  "declaration": {
+    "class": "ADC",
+    "schemaVersion": "3.45.0",
+    "id": "gitops-full-stack-01",
+    "Tenant_Portal": {
+      "class": "Tenant",
+      "Customer_Portal_App": {
+        "class": "Application",
+        "template": "https",
+        "serviceMain": {
+          "class": "Service_HTTPS",
+          "virtualAddresses": ["10.10.20.100"],
+          "virtualPort": 443,
+          "pool": "web_pool",
+          "serverTLS": "web_tls",
+          "policyEndpoint": "pol_uri_routing",
+          "policyWAF": { "use": "waf_security_policy" }
+        },
+        "pol_uri_routing": {
+          "class": "Endpoint_Policy",
+          "strategy": "first-match",
+          "rules": [
+            {
+              "name": "block_admin_path",
+              "conditions": [
+                {
+                  "type": "httpUri",
+                  "path": { "operand": "starts-with", "values": ["/admin"] }
+                }
+              ],
+              "actions": [
+                {
+                  "type": "drop",
+                  "event": "request"
+                }
+              ]
+            },
+            {
+              "name": "inject_xff_header",
+              "actions": [
+                {
+                  "type": "httpHeader",
+                  "event": "request",
+                  "insert": { "name": "X-Forwarded-Proto", "value": "https" }
+                }
+              ]
+            }
+          ]
+        },
+        "waf_security_policy": {
+          "class": "WAF_Policy",
+          "url": "https://githubusercontent.com",
+          "enforcementMode": "blocking",
+          "ignoreChanges": false
+        },
+        "web_tls": {
+          "class": "TLS_Server",
+          "certificates": [{ "certificate": "web_cert" }]
+        },
+        "web_cert": {
+          "class": "Certificate",
+          "certificate": "-----BEGIN CERTIFICATE-----\nMOCK_CERT\n-----END CERTIFICATE-----",
+          "privateKey": "-----BEGIN PRIVATE KEY-----\nMOCK_KEY\n-----END PRIVATE KEY-----"
+        },
+        "web_pool": {
+          "class": "Pool",
+          "monitors": ["http"],
+          "members": [{
+            "servicePort": 8080,
+            "serverAddresses": ["10.10.30.11", "10.10.30.12"]
+          }]
+        }
+      }
+    }
+  }
+}
