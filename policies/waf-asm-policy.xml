@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policy name="prod_waf_policy" template="POLICY_TEMPLATE_RAPID_DEPLOYMENT" enforcementMode="blocking">
+  <blocking-settings>
+    <violations>
+      <violation name="VIOL_SQL_INJECTION" alarm="true" block="true"/>
+      <violation name="VIOL_XSS" alarm="true" block="true"/>
+      <violation name="VIOL_ATTACK_SIGNATURE" alarm="true" block="true"/>
+    </violations>
+  </blocking-settings>
+</policy>
