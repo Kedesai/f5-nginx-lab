@@ -10,11 +10,9 @@
     panos_provider:
       ip_address: "{{ lookup('env', 'PANOS_HOST') | default('10.10.1.10', true) }}"
       api_key: "{{ lookup('env', 'PANOS_API_KEY') | default('MOCK_API_KEY', true) }}"
-    f5_provider:
-      server: "{{ lookup('env', 'F5_HOST') | default('10.10.1.20', true) }}"
-      user: "{{ lookup('env', 'F5_USER') | default('admin', true) }}"
-      password: "{{ lookup('env', 'F5_PASSWORD') | default('MOCK_PASS', true) }}"
-      validate_certs: false
+    f5_host: "{{ lookup('env', 'F5_HOST') | default('', true) }}"
+    f5_user: "{{ lookup('env', 'F5_USER') | default('admin', true) }}"
+    f5_password: "{{ lookup('env', 'F5_PASSWORD') | default('MOCK_PASS', true) }}"
 
   tasks:
     # ------------------------------------------------------------------
@@ -56,14 +54,20 @@
       when: lookup('env', 'PANOS_HOST') != ""
 
     # ------------------------------------------------------------------
-    # STAGE 3: F5 BIG-IP LTM + LTP + ASM WAF Deployment via AS3
+    # STAGE 3: F5 BIG-IP LTM + LTP + ASM WAF Deployment via AS3 REST API
     # ------------------------------------------------------------------
-    - name: "3A. Deploy F5 Full-Stack Application (VIP + LTP + ASM WAF) via AS3"
-      f5networks.f5_modules.bigip_appsvcs_extension:
-        provider: "{{ f5_provider }}"
-        content: "{{ lookup('file', '../policies/as3-full-stack.json') }}"
-        state: present
-      when: lookup('env', 'F5_HOST') != ""
+    - name: "3A. Deploy F5 Full-Stack Application (VIP + LTP + ASM WAF) via AS3 API"
+      ansible.builtin.uri:
+        url: "https://{{ f5_host }}/mgmt/shared/appsvcs/declare"
+        method: POST
+        user: "{{ f5_user }}"
+        password: "{{ f5_password }}"
+        force_basic_auth: true
+        body: "{{ lookup('file', '../policies/as3-full-stack.json') }}"
+        body_format: json
+        validate_certs: false
+        status_code: [200, 202]
+      when: f5_host != ""
 
     # ------------------------------------------------------------------
     # STAGE 4: Local Proxmox Lab Simulation (Always Executes on Merge)
