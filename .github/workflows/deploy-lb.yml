@@ -34,3 +34,4 @@ jobs:
       - name: Verify Live HTTPS VIP Health
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: curl -skf https://localhost:8443/health
+        
