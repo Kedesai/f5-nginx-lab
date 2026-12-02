@@ -1,5 +1,5 @@
 ---
-- name: "Scenario 05: Unified GitOps Application Onboarding (Palo Alto + F5)"
+- name: "Scenario 05: Unified GitOps Application Onboarding (Palo Alto + F5 LTP/ASM)"
   hosts: localhost
   connection: local
   gather_facts: false
@@ -18,9 +18,20 @@
 
   tasks:
     # ------------------------------------------------------------------
-    # STAGE 1: Palo Alto NGFW Perimeter Policy (L3/L4 + App-ID)
+    # STAGE 1: Validate Declarative AS3 JSON & ASM XML Policies Locally
     # ------------------------------------------------------------------
-    - name: "1A. Create Palo Alto Address Object for F5 VIP"
+    - name: "1A. Validate AS3 Full-Stack JSON Syntax"
+      ansible.builtin.command: python3 -m json.tool ../policies/as3-full-stack.json
+      changed_when: false
+
+    - name: "1B. Validate ASM/WAF XML Policy Syntax"
+      ansible.builtin.command: python3 -c "import xml.etree.ElementTree as ET; ET.parse('../policies/waf-asm-policy.xml')"
+      changed_when: false
+
+    # ------------------------------------------------------------------
+    # STAGE 2: Palo Alto NGFW Perimeter Policy (L3/L4 + App-ID)
+    # ------------------------------------------------------------------
+    - name: "2A. Create Palo Alto Address Object for F5 VIP"
       paloaltonetworks.panos.panos_address_object:
         provider: "{{ panos_provider }}"
         name: "vip-{{ app_name }}"
@@ -29,7 +40,7 @@
         commit: false
       when: lookup('env', 'PANOS_HOST') != ""
 
-    - name: "1B. Allow Inbound HTTPS & IPS Inspection to F5 VIP"
+    - name: "2B. Allow Inbound HTTPS & IPS Inspection to F5 VIP"
       paloaltonetworks.panos.panos_security_rule:
         provider: "{{ panos_provider }}"
         rule_name: "allow-{{ app_name }}-https"
@@ -45,19 +56,19 @@
       when: lookup('env', 'PANOS_HOST') != ""
 
     # ------------------------------------------------------------------
-    # STAGE 2: F5 BIG-IP LTM + WAF + XFF Handoff (L7 Delivery)
+    # STAGE 3: F5 BIG-IP LTM + LTP + ASM WAF Deployment via AS3
     # ------------------------------------------------------------------
-    - name: "2A. Deploy F5 Application Stack via Declarative AS3"
+    - name: "3A. Deploy F5 Full-Stack Application (VIP + LTP + ASM WAF) via AS3"
       f5networks.f5_modules.bigip_appsvcs_extension:
         provider: "{{ f5_provider }}"
-        content: "{{ lookup('file', '../sample-as3.json') }}"
+        content: "{{ lookup('file', '../policies/as3-full-stack.json') }}"
         state: present
       when: lookup('env', 'F5_HOST') != ""
 
     # ------------------------------------------------------------------
-    # STAGE 3: Local Lab Simulation Execution (Always Runs on Proxmox)
+    # STAGE 4: Local Proxmox Lab Simulation (Always Executes on Merge)
     # ------------------------------------------------------------------
-    - name: "3. Apply Local NGINX VIP Simulation (XFF + TLS + WAF)"
+    - name: "4A. Apply Local NGINX VIP Simulation (XFF + TLS + WAF Rules)"
       ansible.builtin.template:
         src: ../lb.conf.j2
         dest: /home/ketandesai/f5-nginx-lab/conf.d/default.conf
@@ -67,7 +78,7 @@
           - { host: "web1", port: 5678, weight: 5, state: "enabled" }
           - { host: "web2", port: 5678, weight: 5, state: "enabled" }
 
-    - name: "4. Pre-Flight Syntax Validation & Zero-Downtime Reload"
+    - name: "4B. Pre-Flight Syntax Validation & Zero-Downtime Reload"
       ansible.builtin.command: "{{ item }}"
       loop:
         - docker exec f5-nginx-lb nginx -t
